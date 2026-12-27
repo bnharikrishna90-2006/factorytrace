@@ -1,0 +1,50 @@
+name: FactoryTrace CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Verify deterministic rebuild (50k smoke seed)
+        run: |
+          python -m simulator --events 50000 --seed 20261227 --db /tmp/ft_a.db
+          python -m simulator --events 50000 --seed 20261227 --db /tmp/ft_b.db
+          python -c "
+          import sqlite3
+          a = sqlite3.connect('/tmp/ft_a.db').execute('SELECT COUNT(*), SUM(CASE WHEN result=\"FAIL\" THEN 1 ELSE 0 END) FROM test_results').fetchone()
+          b = sqlite3.connect('/tmp/ft_b.db').execute('SELECT COUNT(*), SUM(CASE WHEN result=\"FAIL\" THEN 1 ELSE 0 END) FROM test_results').fetchone()
+          assert a == b, f'Non-deterministic seed output: {a} != {b}'
+          print('Determinism verified:', a)
+          "
+
+      - name: Verify web bundle & static assets exist
+        run: |
+          test -f web/index.html
+          test -f web/styles.css
+          test -f web/data/factorytrace_bundle.js

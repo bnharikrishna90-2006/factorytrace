@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FactoryTrace — Manufacturing Quality Intelligence &amp; AI RCA Studio</title>
+  <meta name="description" content="End-to-end synthetic manufacturing telemetry pipeline, Kafka KRaft chaos lab, SQL forensics, MCP-backed AI root-cause copilot, and privacy governance studio." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230071E3'/%3E%3Cpath d='M8 18h4l2.5-7 3.5 11 2.5-5H24' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Frosted Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="#overview" class="brand" id="brand-home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M3 13.5h4.2l2.4-6.5 3.6 10.5 2.6-5.5H21" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">FactoryTrace</span>
+            <span class="brand-sub">Reliability Studio</span>
+          </span>
+        </a>
+        <div class="status-pill" id="engine-pill" title="Data engine status">
+          <span class="status-dot"></span>
+          <span id="engine-label">Synthetic · Seed 20261227</span>
+        </div>
+      </div>
+
+      <nav class="seg-nav" role="tablist" aria-label="Workspace sections">
+        <button class="seg-btn active" data-view="overview" role="tab" aria-selected="true">Overview</button>
+        <button class="seg-btn" data-view="pipeline" role="tab" aria-selected="false">Pipeline &amp; Chaos</button>
+        <button class="seg-btn" data-view="forensics" role="tab" aria-selected="false">Root Cause Lab</button>
+        <button class="seg-btn" data-view="copilot" role="tab" aria-selected="false">AI Copilot &amp; MCP</button>
+        <button class="seg-btn" data-view="evaluation" role="tab" aria-selected="false">Eval Harness</button>
+        <button class="seg-btn" data-view="governance" role="tab" aria-selected="false">Privacy &amp; Docs</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="icon-btn cmd-trigger" id="btn-cmd" title="Quick jump (⌘K)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="kbd">⌘K</span>
+        </button>
+        <select class="role-select" id="role-select" aria-label="Active RBAC Role" title="Switch active RBAC role">
+          <option value="factory_engineer">Role: Factory Engineer</option>
+          <option value="support_analyst">Role: Support Analyst</option>
+          <option value="admin">Role: Admin</option>
+          <option value="viewer">Role: Viewer (Read-only)</option>
+        </select>
+        <button class="primary-btn" id="btn-export-xlsx" title="Download formatted multi-sheet Excel report (.xlsx)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>Excel Report</span>
+        </button>
+        <button class="icon-btn" id="btn-theme" title="Toggle Light / Dark mode" aria-label="Toggle color theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Global Context Filter Bar (shown on analytical views) -->
+    <div class="filter-strip" id="filter-strip">
+      <div class="filter-group">
+        <span class="filter-label">Factory</span>
+        <select id="filter-factory" class="chip-select" aria-label="Filter by factory">
+          <option value="ALL">All Factories (3)</option>
+          <option value="FAC-A">FAC-A · Austin, USA</option>
+          <option value="FAC-B">FAC-B · Bengaluru, India</option>
+          <option value="FAC-C">FAC-C · Cork, Ireland</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Line</span>
+        <select id="filter-line" class="chip-select" aria-label="Filter by production line">
+          <option value="ALL">All Lines (10)</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Window</span>
+        <div class="segmented-mini" id="filter-window">
+          <button data-days="7">7D</button>
+          <button data-days="14">14D</button>
+          <button data-days="28" class="active">28D</button>
+        </div>
+      </div>
+      <div class="filter-spacer"></div>
+      <button class="ghost-link" id="btn-reset-filters">Reset</button>
+      <button class="ghost-link accent" id="btn-live-probe">Connect Live API</button>
+      <button class="ghost-link" id="btn-arch-modal">Architecture Blueprint</button>
+    </div>
+
+    <!-- Main Dynamic View Canvas -->
+    <main class="canvas" id="app-view" role="main"></main>
+
+    <!-- Subtle Footer -->
+    <footer class="footer">
+      <div>
+        <strong>FactoryTrace</strong> · Built by <strong>B N Harikrishna</strong> · December 2026
+        <span class="dot-sep">·</span>
+        All telemetry is 100% synthetic (deterministic seed). Practices privacy-by-design (HMAC-SHA256 + 90-day purge); not a certified compliance system.
+      </div>
+      <div class="footer-links">
+        <a href="#governance">R1–R16 UAT Matrix</a>
+        <a href="#evaluation">16-Scenario Eval</a>
+        <button class="text-btn" id="btn-footer-arch">System Diagram</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Slide-over Detail Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="drawer" id="detail-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <div class="eyebrow" id="drawer-eyebrow">INSPECTOR</div>
+        <h3 id="drawer-title">Details</h3>
+      </div>
+      <button class="icon-btn" id="drawer-close" aria-label="Close drawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Command Palette (Cmd+K) -->
+  <div class="modal-backdrop" id="cmd-backdrop" hidden>
+    <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Quick command palette">
+      <div class="cmd-input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" id="cmd-input" placeholder="Jump to view, line (B-L3), fault (VoltCore), ticket (TKT-1005), or export..." autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="cmd-list" id="cmd-list"></div>
+    </div>
+  </div>
+
+  <!-- Architecture Blueprint Modal -->
+  <div class="modal-backdrop" id="arch-backdrop" hidden>
+    <div class="arch-modal" role="dialog" aria-modal="true" aria-label="System Architecture Blueprint">
+      <div class="drawer-header">
+        <div>
+          <div class="eyebrow">END-TO-END ARCHITECTURE</div>
+          <h3>FactoryTrace Production Blueprint</h3>
+        </div>
+        <button class="icon-btn" id="arch-close" aria-label="Close blueprint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="arch-body" id="arch-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- Real Measured Data Bundle exported directly from 1,000,000-event Python run -->
+  <script src="data/factorytrace_bundle.js"></script>
+  <!-- Modular ES Application -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

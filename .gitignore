@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# Local runtime artifacts & large databases (rebuilt deterministically via `make rebuild`)
+/data/
+!web/data/factorytrace_bundle.js
+
+# Secrets & OS
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

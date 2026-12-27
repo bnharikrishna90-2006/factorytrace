@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: FactoryTrace PostgreSQL
+    type: postgres
+    uid: factorytrace-pg
+    url: postgres:5432
+    user: mcp_readonly
+    database: factorytrace
+    secureJsonData:
+      password: ft_ro_change_me
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+    isDefault: true
+    editable: false

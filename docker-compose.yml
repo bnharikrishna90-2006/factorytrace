@@ -1,0 +1,130 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: factorytrace-postgres
+    environment:
+      POSTGRES_DB: factorytrace
+      POSTGRES_USER: ${POSTGRES_USER:-ft_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ft_dev_password_change_me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/001_schema_postgres.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ft_admin -d factorytrace"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.8.1
+    container_name: factorytrace-kafka
+    # KRaft mode — zero ZooKeeper
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafkadata:/tmp/kraft-combined-logs
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  seaweedfs:
+    # S3-compatible local object store (chosen over archived MinIO CE)
+    image: chrislusf/seaweedfs:3.79
+    container_name: factorytrace-seaweedfs
+    command: "server -s3 -s3.port=8333 -dir=/data"
+    ports:
+      - "8333:8333"
+      - "9333:9333"
+    volumes:
+      - seaweeddata:/data
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: factorytrace-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-ft_grafana_change_me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./dashboards/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./dashboards/grafana/alert_rules:/etc/grafana/provisioning/alerting:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: factorytrace-api
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://ft_admin:${POSTGRES_PASSWORD:-ft_dev_password_change_me}@postgres:5432/factorytrace
+      MCP_DATABASE_URL: postgresql://mcp_readonly:${MCP_RO_PASSWORD:-ft_ro_change_me}@postgres:5432/factorytrace
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_BUCKET: factorytrace-raw
+      OPERATOR_HMAC_SECRET: ${OPERATOR_HMAC_SECRET:-replace-with-32-byte-secret-in-prod}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: factorytrace-consumer
+    command: ["python", "-m", "consumer", "--mode", "kafka"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: factory.test-results.v1
+      KAFKA_DLQ_TOPIC: factory.test-results.dlq
+      DATABASE_URL: postgresql://ft_admin:${POSTGRES_PASSWORD:-ft_dev_password_change_me}@postgres:5432/factorytrace
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_BUCKET: factorytrace-raw
+      OPERATOR_HMAC_SECRET: ${OPERATOR_HMAC_SECRET:-replace-with-32-byte-secret-in-prod}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: factorytrace-web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  kafkadata:
+  seaweeddata:

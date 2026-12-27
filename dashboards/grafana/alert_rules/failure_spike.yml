@@ -1,0 +1,32 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: factorytrace_quality_alerts
+    folder: FactoryTrace
+    interval: 5m
+    rules:
+      - uid: ft-line-failure-spike
+        title: Line Failure Rate Spike (> 8%)
+        condition: C
+        for: 15m
+        labels:
+          severity: critical
+          team: factory-quality
+        annotations:
+          summary: "Failure spike detected on line {{ $labels.line_id }}"
+          description: "Rolling 24h failure rate exceeded 8% threshold. Follow docs/sop_failure_spike.md."
+        data:
+          - refId: A
+            datasourceUid: factorytrace-pg
+            relativeTimeRange: { from: 86400, to: 0 }
+            model:
+              rawSql: "SELECT d.line_id, ROUND(100.0 * SUM(CASE WHEN t.result='FAIL' THEN 1 ELSE 0 END) / COUNT(*), 2) AS failure_rate_pct FROM test_results t JOIN devices d ON d.serial_no = t.serial_no WHERE t.tested_at >= NOW() - INTERVAL '24 hours' GROUP BY d.line_id;"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [8.0]

@@ -1,0 +1,120 @@
+{
+  "uid": "factorytrace-overview",
+  "title": "FactoryTrace — Manufacturing Reliability Overview",
+  "tags": ["factorytrace", "manufacturing", "quality", "synthetic"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "factory",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "factorytrace-pg" },
+        "query": "SELECT factory_id FROM factories ORDER BY factory_id;",
+        "includeAll": true,
+        "multi": true
+      },
+      {
+        "name": "line",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "factorytrace-pg" },
+        "query": "SELECT line_id FROM lines WHERE factory_id IN ($factory) ORDER BY line_id;",
+        "includeAll": true,
+        "multi": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "First-Pass Yield (FPY)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "WITH fa AS (SELECT serial_no, MAX(CASE WHEN result='FAIL' THEN 1 ELSE 0 END) hf FROM test_results WHERE is_retest=false GROUP BY serial_no) SELECT ROUND(100.0 * SUM(CASE WHEN hf=0 THEN 1 ELSE 0 END) / COUNT(*), 2) AS fpy FROM fa;"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Overall Failure Rate",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT ROUND(100.0 * SUM(CASE WHEN result='FAIL' THEN 1 ELSE 0 END) / COUNT(*), 2) AS fail_pct FROM test_results WHERE $__timeFilter(tested_at);"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Late / Out-of-Order Events",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS late_events FROM test_results WHERE is_late = true AND $__timeFilter(tested_at);"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Open Failure-Spike Tickets",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) FROM tickets WHERE status IN ('OPEN', 'INVESTIGATING', 'PENDING_APPROVAL');"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Daily Failure Rate by Line (Spike Alert Threshold: 8%)",
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "rawSql": "SELECT DATE_TRUNC('day', t.tested_at) AS time, d.line_id AS metric, ROUND(100.0 * SUM(CASE WHEN t.result='FAIL' THEN 1 ELSE 0 END) / COUNT(*), 2) AS value FROM test_results t JOIN devices d ON d.serial_no=t.serial_no WHERE $__timeFilter(t.tested_at) AND d.line_id IN ($line) GROUP BY 1, 2 ORDER BY 1;"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Top Failing Tests",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 },
+      "targets": [
+        {
+          "rawSql": "SELECT test_name, ROUND(100.0 * SUM(CASE WHEN result='FAIL' THEN 1 ELSE 0 END) / COUNT(*), 2) AS fail_pct FROM test_results WHERE $__timeFilter(tested_at) GROUP BY test_name ORDER BY fail_pct DESC;"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Batch Failure Breakdown (Battery & Thermal)",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "rawSql": "SELECT b.batch_id, b.component_supplier, COUNT(*) AS tests, ROUND(100.0 * SUM(CASE WHEN t.result='FAIL' THEN 1 ELSE 0 END) / COUNT(*), 2) AS fail_pct FROM test_results t JOIN devices d ON d.serial_no=t.serial_no JOIN batches b ON b.batch_id=d.batch_id WHERE t.test_name='battery_discharge_mah' GROUP BY 1, 2 ORDER BY fail_pct DESC;"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Data Quality Errors (Late / Missing / Duplicate Check)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "rawSql": "SELECT 'duplicate_event_ids' AS check_name, COUNT(*) AS count FROM (SELECT event_id FROM test_results GROUP BY event_id HAVING COUNT(*)>1) d UNION ALL SELECT 'late_events', COUNT(*) FROM test_results WHERE is_late = true;"
+        }
+      ]
+    }
+  ]
+}
